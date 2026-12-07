@@ -1,6 +1,4 @@
-from fastapi import FastAPI,HTTPException
-from pydantic import BaseModel,Field
-from typing import Literal
+from fastapi import FastAPI
 from routers import tickets
 
 app = FastAPI(title = "初识API")
