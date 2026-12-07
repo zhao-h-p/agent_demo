@@ -1,5 +1,6 @@
-from fastapi import HTTPException,APIRouter
+from fastapi import HTTPException,APIRouter,Depends
 from schemas import TicketResponse,TicketStatusUpdate,Ticket
+from dependencies import get_pagination,verify_api_key
 
 router = APIRouter(prefix = "/tickets",tags = ["工单管理"])
 
@@ -33,18 +34,20 @@ async def create_ticket(ticket: Ticket):
 # async def list_tickets():
 #     return fake_db
 
-@router.get("",response_model=list[TicketResponse])
-async def list_tickets(status: str | None = None):
-    # 如果用户没传 status（也就是默认 None），就返回全部工单
-    if status is None:
-        return fake_db
-    
-    # 如果传了 status，就只挑出状态匹配的工单返回
-    result = []
-    for item in fake_db:
-        if item.get("status") == status:
-            result.append(item)
-    return result
+@router.get("", response_model=list[TicketResponse])
+async def list_tickets(
+    status: str | None = None,
+    page: dict = Depends(get_pagination),
+):
+    # 1. 先按状态筛选
+    result = fake_db
+    if status is not None:
+        result = [item for item in fake_db if item["status"] == status]
+
+    # 2. 再按 skip 和 limit 切片分页（例如 skip=1, limit=2 -> 取 result[1:3]）
+    start = page["skip"]
+    end = start + page["limit"]
+    return result[start:end]
 
 # 5. 按编号翻笔记本，找到就返回
 @router.get("/{ticket_id}",response_model=TicketResponse)
@@ -54,13 +57,14 @@ async def get_ticket(ticket_id: int):
             return item
     raise HTTPException(status_code=404,detail =f"工单{ticket_id}不存在")
 
-@router.delete("/{ticket_id}")
-async def delete_ticket(ticket_id:int):
+@router.delete("/{ticket_id}", dependencies=[Depends(verify_api_key)])
+async def delete_ticket(ticket_id: int):
+    # 你原来的删除和 404 代码保持不变
     for item in fake_db:
         if item["id"] == ticket_id:
             fake_db.remove(item)
             return {"message": "删除成功"}
-    raise HTTPException(status_code=404,detail =f"工单{ticket_id}不存在")
+    raise HTTPException(status_code=404, detail=f"工单{ticket_id}不存在")
 
 @router.put("/{ticket_id}",response_model=TicketResponse)
 async def put_ticket(ticket_id:int,ticket: Ticket):
